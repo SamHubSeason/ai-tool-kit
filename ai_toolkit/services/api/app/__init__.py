@@ -1,0 +1,2 @@
+"""AI Toolkit API application."""
+
