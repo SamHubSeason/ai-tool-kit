@@ -6,7 +6,6 @@ import 'package:go_router/go_router.dart';
 import '../../../../shared/widgets/empty_state_widget.dart';
 import '../../../../shared/widgets/loading_widget.dart';
 import './providers/tool_providers.dart';
-import './widgets/tool_card.dart';
 
 class ToolsCatalogScreen extends ConsumerWidget {
   const ToolsCatalogScreen({super.key});
@@ -46,7 +45,15 @@ class ToolsCatalogScreen extends ConsumerWidget {
                         index: index,
                         title: tool.name,
                         description: tool.description,
-                onTap: () => context.go('/tools/${tool.id}'),
+                onTap: () {
+                  // Check if this tool has a custom screen and navigate directly
+                  final customScreen = tool.uiHints?['custom_screen'] as String?;
+                  if (customScreen == 'audio_recorder') {
+                    context.go('/tools/${tool.id}/record');
+                  } else {
+                    context.go('/tools/${tool.id}');
+                  }
+                },
               );
             },
           );
@@ -258,11 +265,13 @@ class _GradientToolCard extends StatelessWidget {
               width: 56,
               height: 56,
               decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.2),
+                color: Colors.white.withValues(alpha: 0.2),
                 borderRadius: BorderRadius.circular(18),
               ),
-              child: const Icon(
-                Icons.description_outlined,
+              child: Icon(
+                title.toLowerCase().contains('audio') || title.toLowerCase().contains('notities')
+                    ? Icons.mic
+                    : Icons.description_outlined,
                 color: Colors.white,
                 size: 28,
               ),
@@ -286,7 +295,7 @@ class _GradientToolCard extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: Colors.white.withOpacity(0.9),
+                          color: Colors.white.withValues(alpha: 0.9),
                         ),
                   ),
                 ],
@@ -320,6 +329,11 @@ const List<List<Color>> _cardColors = [
   [
     Color(0xFFF59E0B),
     Color(0xFFEA580C),
+  ],
+  // Audio Notes – #10b981 (green)
+  [
+    Color(0xFF10B981),
+    Color(0xFF059669),
   ],
 ];
 

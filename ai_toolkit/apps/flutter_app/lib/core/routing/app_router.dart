@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../features/auth/presentation/account_screen.dart';
 import '../../features/history/presentation/history_screen.dart';
 import '../../features/runner/presentation/result_screen.dart';
+import '../../features/tools/presentation/audio_recorder_screen.dart';
 import '../../features/tools/presentation/tool_detail_screen.dart';
 import '../../features/tools/presentation/tools_catalog_screen.dart';
 import '../../shared/widgets/error_screen.dart';
@@ -33,6 +34,20 @@ class AppRouter {
             child: ToolDetailScreen(toolId: toolId),
           );
         },
+        routes: [
+          GoRoute(
+            path: 'record',
+            name: 'audio-recorder',
+            pageBuilder: (context, state) {
+              final toolId = state.pathParameters['id']!;
+              return _buildPageWithTransition(
+                context: context,
+                state: state,
+                child: AudioRecorderScreen(toolId: toolId),
+              );
+            },
+          ),
+        ],
       ),
       GoRoute(
         path: '/run-result',

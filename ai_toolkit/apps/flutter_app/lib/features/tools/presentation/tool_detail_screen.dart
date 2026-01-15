@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../shared/widgets/loading_widget.dart';
 import './providers/tool_providers.dart';
 import './widgets/dynamic_form.dart';
+import './audio_recorder_screen.dart';
 
 class ToolDetailScreen extends ConsumerWidget {
   final String toolId;
@@ -26,31 +27,34 @@ class ToolDetailScreen extends ConsumerWidget {
         title: const Text('Tool Details'),
       ),
       body: toolAsync.when(
-        data: (tool) => SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                tool.name,
-                style: Theme.of(context).textTheme.headlineMedium,
-              ),
-              const SizedBox(height: 8),
-              Text(
-                tool.description,
-                style: Theme.of(context).textTheme.bodyLarge,
-              ),
-              const SizedBox(height: 24),
-              DynamicForm(
-                tool: tool,
-                onSubmit: (input) {
-                  // Navigate to run result screen
-                  context.go('/run-result', extra: {'toolId': toolId, 'input': input});
-                },
-              ),
-            ],
-          ),
-        ),
+        data: (tool) {
+          // Default form view
+          return SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  tool.name,
+                  style: Theme.of(context).textTheme.headlineMedium,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  tool.description,
+                  style: Theme.of(context).textTheme.bodyLarge,
+                ),
+                const SizedBox(height: 24),
+                DynamicForm(
+                  tool: tool,
+                  onSubmit: (input) {
+                    // Navigate to run result screen
+                    context.go('/run-result', extra: {'toolId': toolId, 'input': input});
+                  },
+                ),
+              ],
+            ),
+          );
+        },
         loading: () => const LoadingWidget(message: 'Tool laden...'),
         error: (error, stack) => Center(
           child: Column(

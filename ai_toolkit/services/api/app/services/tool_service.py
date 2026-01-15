@@ -77,6 +77,16 @@ TOOL_DEFINITIONS: dict[str, dict] = {
         "output_type": "text",
         "ui_hints": {},
     },
+    "audio_notes": {
+        "id": "audio_notes",
+        "name": "Audio Notities",
+        "description": "Maak notities door audio op te nemen en te laten transcriberen",
+        "category": "Notities",
+        "icon": "mic",
+        "fields": [],
+        "output_type": "text",
+        "ui_hints": {"custom_screen": "audio_recorder"},
+    },
 }
 
 
