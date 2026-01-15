@@ -21,12 +21,20 @@ class AudioRecorderScreen extends StatefulWidget {
 
 class _AudioRecorderScreenState extends State<AudioRecorderScreen> {
   FlutterSoundRecorder? _audioRecorder;
+  FlutterSoundPlayer? _audioPlayer;
   bool _isRecording = false;
   bool _isPaused = false;
   String? _audioPath;
   Duration _duration = Duration.zero;
   Timer? _timer;
   bool _isInitialized = false;
+  
+  // Playback state
+  bool _isPlaying = false;
+  bool _isPlaybackPaused = false;
+  Duration _playbackPosition = Duration.zero;
+  Duration _playbackDuration = Duration.zero;
+  StreamSubscription<PlaybackDisposition>? _playbackSubscription;
 
   @override
   void initState() {
@@ -38,6 +46,12 @@ class _AudioRecorderScreenState extends State<AudioRecorderScreen> {
     try {
       _audioRecorder = FlutterSoundRecorder();
       await _audioRecorder!.openRecorder();
+      
+      _audioPlayer = FlutterSoundPlayer();
+      await _audioPlayer!.openPlayer();
+      
+      // Enable progress updates for playback
+      await _audioPlayer!.setSubscriptionDuration(const Duration(milliseconds: 100));
       
       // Verify that the recorder is actually initialized
       if (_audioRecorder != null) {
@@ -75,8 +89,11 @@ class _AudioRecorderScreenState extends State<AudioRecorderScreen> {
   @override
   void dispose() {
     _timer?.cancel();
+    _playbackSubscription?.cancel();
     _audioRecorder?.closeRecorder();
     _audioRecorder = null;
+    _audioPlayer?.closePlayer();
+    _audioPlayer = null;
     super.dispose();
   }
 
@@ -232,6 +249,11 @@ class _AudioRecorderScreenState extends State<AudioRecorderScreen> {
   }
 
   Future<void> _deleteRecording() async {
+    // Stop playback if playing
+    if (_isPlaying) {
+      await _stopPlayback();
+    }
+    
     if (_audioPath != null) {
       try {
         final file = File(_audioPath!);
@@ -245,7 +267,118 @@ class _AudioRecorderScreenState extends State<AudioRecorderScreen> {
     setState(() {
       _audioPath = null;
       _duration = Duration.zero;
+      _playbackPosition = Duration.zero;
+      _playbackDuration = Duration.zero;
     });
+  }
+
+  Future<void> _startPlayback() async {
+    if (_audioPath == null || _audioPlayer == null) return;
+    
+    try {
+      // Cancel existing subscription if any
+      await _playbackSubscription?.cancel();
+      
+      // Start listening to progress updates
+      _playbackSubscription = _audioPlayer!.onProgress!.listen((PlaybackDisposition disposition) {
+        if (mounted) {
+          setState(() {
+            _playbackPosition = disposition.position;
+            if (disposition.duration != null) {
+              _playbackDuration = disposition.duration!;
+            }
+          });
+        }
+      });
+      
+      await _audioPlayer!.startPlayer(
+        fromURI: _audioPath,
+        codec: Codec.aacADTS,
+        whenFinished: () {
+          if (mounted) {
+            setState(() {
+              _isPlaying = false;
+              _isPlaybackPaused = false;
+              _playbackPosition = Duration.zero;
+            });
+          }
+        },
+      );
+      
+      setState(() {
+        _isPlaying = true;
+        _isPlaybackPaused = false;
+        _playbackPosition = Duration.zero;
+      });
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Fout bij afspelen: $e'),
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _pausePlayback() async {
+    if (_audioPlayer == null) return;
+    
+    try {
+      await _audioPlayer!.pausePlayer();
+      setState(() {
+        _isPlaybackPaused = true;
+      });
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Fout bij pauzeren afspelen: $e'),
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _resumePlayback() async {
+    if (_audioPlayer == null) return;
+    
+    try {
+      await _audioPlayer!.resumePlayer();
+      setState(() {
+        _isPlaybackPaused = false;
+      });
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Fout bij hervatten afspelen: $e'),
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _stopPlayback() async {
+    if (_audioPlayer == null) return;
+    
+    try {
+      await _playbackSubscription?.cancel();
+      await _audioPlayer!.stopPlayer();
+      setState(() {
+        _isPlaying = false;
+        _isPlaybackPaused = false;
+        _playbackPosition = Duration.zero;
+      });
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Fout bij stoppen afspelen: $e'),
+          ),
+        );
+      }
+    }
   }
 
   void _handleSubmit() {
@@ -339,6 +472,100 @@ class _AudioRecorderScreenState extends State<AudioRecorderScreen> {
               ),
               const SizedBox(height: 48),
               
+              // Playback section (only show when there's a recording and not currently recording)
+              if (!_isRecording && _audioPath != null) ...[
+                const Divider(),
+                const SizedBox(height: 24),
+                const Text(
+                  'Terugluisteren',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                
+                // Playback progress
+                if (_playbackDuration.inMilliseconds > 0) ...[
+                  Slider(
+                    value: _playbackPosition.inMilliseconds.toDouble().clamp(
+                      0.0,
+                      _playbackDuration.inMilliseconds.toDouble(),
+                    ),
+                    min: 0.0,
+                    max: _playbackDuration.inMilliseconds.toDouble(),
+                    onChanged: (value) async {
+                      if (_audioPlayer != null) {
+                        await _audioPlayer!.seekToPlayer(Duration(milliseconds: value.toInt()));
+                        setState(() {
+                          _playbackPosition = Duration(milliseconds: value.toInt());
+                        });
+                      }
+                    },
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          _formatDuration(_playbackPosition),
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                        Text(
+                          _formatDuration(_playbackDuration),
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                ],
+                
+                // Playback controls
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    if (!_isPlaying)
+                      IconButton(
+                        onPressed: _startPlayback,
+                        icon: const Icon(Icons.play_arrow),
+                        iconSize: 48,
+                        color: Colors.green,
+                        tooltip: 'Afspelen',
+                      )
+                    else if (_isPlaybackPaused)
+                      IconButton(
+                        onPressed: _resumePlayback,
+                        icon: const Icon(Icons.play_arrow),
+                        iconSize: 48,
+                        color: Colors.green,
+                        tooltip: 'Hervatten',
+                      )
+                    else
+                      IconButton(
+                        onPressed: _pausePlayback,
+                        icon: const Icon(Icons.pause),
+                        iconSize: 48,
+                        color: Colors.orange,
+                        tooltip: 'Pauzeren',
+                      ),
+                    const SizedBox(width: 16),
+                    if (_isPlaying)
+                      IconButton(
+                        onPressed: _stopPlayback,
+                        icon: const Icon(Icons.stop),
+                        iconSize: 48,
+                        color: Colors.red,
+                        tooltip: 'Stoppen',
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 24),
+                const Divider(),
+                const SizedBox(height: 24),
+              ],
+              
               // Control buttons
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -394,6 +621,7 @@ class _AudioRecorderScreenState extends State<AudioRecorderScreen> {
                           children: [
                             IconButton(
                               onPressed: () {
+                                _stopPlayback();
                                 _deleteRecording();
                                 _startRecording();
                               },
@@ -403,7 +631,10 @@ class _AudioRecorderScreenState extends State<AudioRecorderScreen> {
                             ),
                             const SizedBox(width: 16),
                             IconButton(
-                              onPressed: _deleteRecording,
+                              onPressed: () {
+                                _stopPlayback();
+                                _deleteRecording();
+                              },
                               icon: const Icon(Icons.delete),
                               iconSize: 32,
                               color: Colors.red,
